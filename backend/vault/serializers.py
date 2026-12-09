@@ -38,10 +38,23 @@ class CreateSecretSerializer(serializers.Serializer):
         max_value=10_080,
     )
 
+    def validate_ciphertext(self, value: str) -> str:
+        """
+        Validate encrypted ciphertext without modifying it.
+        """
+
+        if not value or not value.strip():
+            raise serializers.ValidationError(
+                "Ciphertext cannot be empty."
+            )
+
+        return value
+
     def validate_password(self, value: str | None) -> str | None:
         """
         Normalize an empty or missing password to None.
         """
+
         if not value:
             return None
 
@@ -68,10 +81,8 @@ class BurnSecretSerializer(serializers.Serializer):
     def validate_password(self, value: str | None) -> str | None:
         """
         Normalize an empty or missing password to None.
-
-        The view must check secret.requires_password and reject
-        missing passwords for protected secrets.
         """
+
         if not value:
             return None
 

@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
+  background-color: #161920;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  background-color: #161920;
+}
+
+html,
+body {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-y: auto;
+}
+
+textarea,
+pre {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-y: auto;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: rgb(16 185 129 / 30%);
+  color: white;
+}

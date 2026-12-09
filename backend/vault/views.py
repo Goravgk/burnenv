@@ -23,9 +23,6 @@ from .serializers import (
 def get_fernet() -> Fernet:
     """
     Return the configured Fernet encryption instance.
-
-    Raises ImproperlyConfigured if the encryption key
-    is missing or invalid.
     """
 
     key = settings.SECRET_ENCRYPTION_KEY
@@ -47,6 +44,39 @@ def get_fernet() -> Fernet:
             "Provide a valid Fernet key."
         ) from exc
 
+
+def get_available_secret(secret_id, lock=False):
+    """
+    Retrieve a secret and check whether it is available.
+
+    Deletes secrets that have expired or have no remaining views.
+
+    When lock=True, the database row is locked to protect
+    concurrent operations.
+
+    Must be called inside transaction.atomic() when lock=True.
+    """
+
+    queryset = Secret.objects.all()
+
+    if lock:
+        queryset = queryset.select_for_update()
+
+    secret = queryset.filter(id=secret_id).first()
+
+    if secret is None:
+        return None
+
+    now = timezone.now()
+
+    if (
+        secret.expires_at <= now
+        or secret.remaining_views <= 0
+    ):
+        secret.delete()
+        return None
+
+    return secret
 
 
 class CreateSecretView(APIView):
@@ -80,7 +110,6 @@ class CreateSecretView(APIView):
         )
 
         secret.set_password(data.get("password"))
-
         secret.save()
 
         return Response(
@@ -92,52 +121,55 @@ class CreateSecretView(APIView):
         )
 
 
-
 class SecretStatusView(APIView):
     """
     GET /api/secrets/<uuid:secret_id>/
 
     Return secret availability without consuming a view.
 
-    Never reveals decrypted secret contents.
+    Expired and exhausted secrets are deleted automatically.
     """
 
     def get(self, request: Request, secret_id) -> Response:
 
-        secret = Secret.objects.filter(
-            id=secret_id,
-            expires_at__gt=timezone.now(),
-            remaining_views__gt=0,
-        ).first()
+        with transaction.atomic():
 
-        if secret is None:
-            return Response(
-                {
-                    "detail": "Secret not found or no longer available."
-                },
-                status=status.HTTP_404_NOT_FOUND,
+            secret = get_available_secret(
+                secret_id,
+                lock=True,
             )
 
-        return Response(
-            {
+            if secret is None:
+                return Response(
+                    {
+                        "detail": (
+                            "Secret not found or no longer available."
+                        )
+                    },
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            response_data = {
                 "requires_password": secret.requires_password,
                 "remaining_views": secret.remaining_views,
                 "expires_at": secret.expires_at.isoformat(),
-            },
+            }
+
+        return Response(
+            response_data,
             status=status.HTTP_200_OK,
         )
-
 
 
 class BurnSecretView(APIView):
     """
     POST /api/secrets/<uuid:secret_id>/burn/
 
-    Verify password, decrypt secret, and consume one view.
+    Verify password, retrieve encrypted browser ciphertext,
+    and consume one view.
 
-    Uses database transactions and row-level locking
-    to prevent concurrent requests from consuming the
-    same remaining view.
+    Uses database transactions and row-level locking to
+    prevent concurrent requests from exceeding view limits.
     """
 
     def post(self, request: Request, secret_id) -> Response:
@@ -149,28 +181,17 @@ class BurnSecretView(APIView):
 
         with transaction.atomic():
 
-            secret = (
-                Secret.objects
-                .select_for_update()
-                .filter(id=secret_id)
-                .first()
+            secret = get_available_secret(
+                secret_id,
+                lock=True,
             )
 
             if secret is None:
                 return Response(
                     {
-                        "detail": "Secret not found or no longer available."
-                    },
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-
-            if secret.is_burned_or_expired:
-
-                secret.delete()
-
-                return Response(
-                    {
-                        "detail": "Secret not found or no longer available."
+                        "detail": (
+                            "Secret not found or no longer available."
+                        )
                     },
                     status=status.HTTP_404_NOT_FOUND,
                 )
@@ -209,11 +230,9 @@ class BurnSecretView(APIView):
             new_remaining_views = secret.remaining_views - 1
 
             if new_remaining_views == 0:
-
                 secret.delete()
 
             else:
-
                 secret.remaining_views = new_remaining_views
 
                 secret.save(

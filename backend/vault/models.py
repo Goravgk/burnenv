@@ -47,6 +47,7 @@ class Secret(models.Model):
         Hash and store the optional access password.
         Never store plaintext passwords.
         """
+
         if raw_password:
             self.password_hash = make_password(raw_password)
         else:
@@ -56,6 +57,7 @@ class Secret(models.Model):
         """
         Verify the supplied password against its stored hash.
         """
+
         if not self.password_hash:
             return True
 
@@ -66,14 +68,18 @@ class Secret(models.Model):
 
     @property
     def is_expired(self) -> bool:
+        """
+        Check whether the secret has expired.
+        """
+
         return timezone.now() >= self.expires_at
 
     @property
     def is_burned_or_expired(self) -> bool:
         """
-        Check whether the secret has expired or has no remaining views.
-        Python-level property, not a database query lookup.
+        Check whether the secret has expired or has no views remaining.
         """
+
         return (
             self.remaining_views <= 0
             or self.is_expired
@@ -81,20 +87,26 @@ class Secret(models.Model):
 
     @property
     def requires_password(self) -> bool:
+        """
+        Check whether password protection is enabled.
+        """
+
         return bool(self.password_hash)
 
     def __str__(self) -> str:
         return f"Secret({self.id})"
 
 
-
 def get_active_secrets():
     """
     Return secrets that have not expired and still have views remaining.
 
-    Uses database-level filtering rather than Python properties.
+    Uses database-level filtering instead of Python properties.
     """
+
+    now = timezone.now()
+
     return Secret.objects.filter(
-        expires_at__gt=timezone.now(),
+        expires_at__gt=now,
         remaining_views__gt=0,
     )
