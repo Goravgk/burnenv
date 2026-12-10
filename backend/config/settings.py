@@ -1,5 +1,5 @@
-
 import os
+import sys
 from pathlib import Path
 from urllib.parse import urlparse, unquote, parse_qs
 
@@ -45,10 +45,11 @@ INSTALLED_APPS = [
 
 
 MIDDLEWARE = [
-    "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "vault.middleware.SecretSecurityHeadersMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -122,6 +123,17 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
 }
 
+if "test" in sys.argv:
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
+    }
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+        "anon": "10000/minute",
+    }
+
+
+
 
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
@@ -137,6 +149,18 @@ CORS_ALLOW_METHODS = [
     "POST",
     "OPTIONS",
 ]
+
+
+if not DEBUG and "test" not in sys.argv:
+    SECURE_SSL_REDIRECT = os.getenv(
+        "SECURE_SSL_REDIRECT", "True"
+    ).lower() in ("true", "1", "yes")
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = "DENY"
 
 
 LANGUAGE_CODE = "en-us"

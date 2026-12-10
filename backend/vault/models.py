@@ -39,7 +39,7 @@ class Secret(models.Model):
     )
 
     class Meta:
-        db_table = "vault_secrets"
+        db_table = "vault"
         ordering = ["-created_at"]
 
     def set_password(self, raw_password: str | None) -> None:
