@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import CreateSecret from "./pages/CreateSecret";
 import ViewSecret from "./pages/ViewSecret";
 
@@ -50,6 +51,7 @@ function App() {
           <p>© {new Date().getFullYear()} Burnenv</p>
         </div>
       </footer>
+      <Analytics />
     </div>
   );
 }
